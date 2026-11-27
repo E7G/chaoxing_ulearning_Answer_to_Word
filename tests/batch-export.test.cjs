@@ -92,6 +92,38 @@ test('批量识别已完成测试、保序打包，同名文件不覆盖，原�
   } finally { t.dom.window.close(); }
 });
 
+test('批量导出按钮单击显示、再次单击隐藏，并保留面板状态', () => {
+  const t = setup({ html: `<iframe id="iframe" src="/mooc-ans/knowledge/cards"></iframe><ul>${chapter(1, '专题一')}</ul>` });
+  try {
+    const launcher = t.w.document.querySelector('#cx-word-batch-open');
+    assert.equal(launcher.getAttribute('aria-expanded'), 'false');
+
+    launcher.click();
+    const panel = t.w.document.querySelector('#cx-word-batch-panel');
+    assert.ok(panel);
+    assert.equal(panel.hidden, false);
+    assert.equal(launcher.getAttribute('aria-expanded'), 'true');
+
+    panel.querySelector('[data-urls]').value = '保留输入内容';
+    launcher.click();
+    assert.equal(panel.hidden, true);
+    assert.equal(launcher.getAttribute('aria-expanded'), 'false');
+
+    launcher.click();
+    assert.equal(t.w.document.querySelector('#cx-word-batch-panel'), panel);
+    assert.equal(panel.hidden, false);
+    assert.equal(panel.querySelector('[data-urls]').value, '保留输入内容');
+    assert.equal(launcher.getAttribute('aria-expanded'), 'true');
+
+    panel.querySelector('[data-close]').click();
+    assert.equal(panel.hidden, true);
+    assert.equal(launcher.getAttribute('aria-expanded'), 'false');
+    launcher.click();
+    assert.equal(panel.hidden, false);
+    assert.equal(launcher.getAttribute('aria-expanded'), 'true');
+  } finally { t.dom.window.close(); }
+});
+
 test('批量导出面板跟随按钮拖动并保持在视口内', () => {
   const t = setup({ html: `<iframe id="iframe" src="/mooc-ans/knowledge/cards"></iframe><ul>${chapter(1, '专题一')}</ul>` });
   try {

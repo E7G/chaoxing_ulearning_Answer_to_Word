@@ -276,7 +276,9 @@ button.addEventListener('dblclick', async function (e) {
         launcher.textContent = '批量导出 Word';
         launcher.id = 'cx-word-batch-open';
         launcher.style.cssText = 'position:fixed;right:16px;top:48px;z-index:10001;padding:8px 14px;cursor:grab;touch-action:none;user-select:none';
-        launcher.title = '点击打开批量导出，按住拖动调整位置';
+        launcher.title = '点击显示/隐藏批量导出面板，按住拖动调整位置';
+        launcher.setAttribute('aria-controls', 'cx-word-batch-panel');
+        launcher.setAttribute('aria-expanded', 'false');
         document.body.appendChild(launcher);
         const syncBatchPanelPosition = () => {
             const panel = document.getElementById('cx-word-batch-panel');
@@ -300,7 +302,14 @@ button.addEventListener('dblclick', async function (e) {
         };
         makeDraggable(launcher, syncBatchPanelPosition);
         launcher.addEventListener('click', () => {
-            if (document.getElementById('cx-word-batch-panel')) return;
+            const existingPanel = document.getElementById('cx-word-batch-panel');
+            if (existingPanel) {
+                existingPanel.hidden = !existingPanel.hidden;
+                const expanded = !existingPanel.hidden;
+                launcher.setAttribute('aria-expanded', String(expanded));
+                if (expanded) syncBatchPanelPosition();
+                return;
+            }
             const panel = document.createElement('section');
             panel.id = 'cx-word-batch-panel';
             panel.setAttribute('role', 'dialog');
@@ -324,6 +333,7 @@ button.addEventListener('dblclick', async function (e) {
             });
             if (!items.length) list.textContent = '未发现已完成测试，可在下方粘贴答案详情链接。';
             document.body.appendChild(panel);
+            launcher.setAttribute('aria-expanded', 'true');
             syncBatchPanelPosition();
             const start = panel.querySelector('[data-start]');
             const cancel = panel.querySelector('[data-cancel]');
@@ -333,7 +343,7 @@ button.addEventListener('dblclick', async function (e) {
             let busy = false;
             panel.querySelector('[data-all]').onclick = () => list.querySelectorAll('input').forEach(input => { input.checked = true; });
             panel.querySelector('[data-none]').onclick = () => list.querySelectorAll('input').forEach(input => { input.checked = false; });
-            panel.querySelector('[data-close]').onclick = () => { if (!busy) panel.remove(); };
+            panel.querySelector('[data-close]').onclick = () => { if (!busy) { panel.hidden = true; launcher.setAttribute('aria-expanded', 'false'); } };
             cancel.onclick = () => controller?.abort();
             start.onclick = async () => {
                 if (busy) return;
