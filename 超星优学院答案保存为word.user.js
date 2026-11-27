@@ -61,8 +61,10 @@
         }
     }
     if (isBatchWorker()) return;
-    if (currentSite.startsWith('chaoxing') && window === window.top) mountBatchExport();
-    if (!titleElement) return;
+    // 批量导出只在课程章节目录页显示，不占用考试或作业详情页。
+    if (currentSite.startsWith('chaoxing') && window === window.top &&
+        /^\/(?:mooc-ans\/)?mycourse\/studentstudy\/?$/.test(window.location.pathname)) mountBatchExport();
+    if (!titleElement && !(currentSite === 'chaoxing' && document.querySelector('.mark_table .aiAreaContent .mark_name .qtContent'))) return;
     // 所有支持站点统一加载紧凑悬浮按钮样式。
     if (!document.getElementById('cx-word-ui-single-theme')) {
         const style = document.createElement('style');
@@ -436,6 +438,8 @@ button.addEventListener('dblclick', async function (e) {
         }
         if (root.querySelector('.mark_title') && root.querySelector('.aiAreaContent') &&
             root.querySelector('.mark_answer, .colorGreen')) return { document: root, site: 'chaoxing' };
+        if (root.querySelector('.mark_table .aiAreaContent .mark_name .qtContent') &&
+            root.querySelector('.aiAreaContent .mark_answer .rightAnswerContent, .aiAreaContent .mark_answer .stuAnswerContent')) return { document: root, site: 'chaoxing' };
         for (const frame of root.querySelectorAll('iframe')) {
             try {
                 const result = findReviewDocument(frame.contentDocument, seen);
@@ -530,20 +534,44 @@ button.addEventListener('dblclick', async function (e) {
         // 站点处理策略 - 消除所有if-else分支
         const siteProcessors = {
             'chaoxing': (element) => {
-                // 处理colorShallow元素
-                const colorShallowElement = element.querySelector('.colorShallow');
-                if (colorShallowElement) {
-                    const match = colorShallowElement.textContent.match(/..题/g);
-                    if (match) {
-                        colorShallowElement.textContent = `【${match[0]}】`;
-                    }
+                // 统一考试/作业详情页与章节测验的结构化导出字段。
+                const heading = element.querySelector('.mark_name');
+                if (!heading) return;
+                const readText = node => {
+                    if (!node) return '';
+                    const copy = node.cloneNode(true);
+                    copy.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+                    return copy.textContent.split(/\r?\n/).map(line => line.trim()).filter(Boolean).join('\n');
+                };
+                const set = (key, value) => {
+                    if (value !== '') element.setAttribute('data-' + key, value);
+                };
+                const metadata = readText(heading.querySelector('.colorShallow'));
+                const type = metadata.match(/([\u4e00-\u9fff]+题)/)?.[1];
+                if (type) set('question-type', '【' + type + '】');
+                const number = readText(heading).match(/^\s*(\d+)[.、．]?/)?.[1];
+                if (number) set('question-number', number);
+                const stem = heading.querySelector('.qtContent');
+                if (stem) set('question-text', readText(stem));
+                else {
+                    const copy = heading.cloneNode(true);
+                    copy.querySelector('.colorShallow')?.remove();
+                    set('question-text', readText(copy).replace(/^\d+[.、．]?\s*/, ''));
                 }
-
-                // 同步正确答案
-                const colorGreenElement = element.querySelector('.colorGreen');
-                const markAnswerElement = element.querySelector('.mark_answer');
-                if (colorGreenElement && markAnswerElement) {
-                    markAnswerElement.textContent = colorGreenElement.textContent;
+                set('all-options', Array.from(element.querySelectorAll('.mark_letter li'), readText).filter(Boolean).join('\n'));
+                const answers = selector => Array.from(element.querySelectorAll('.mark_answer ' + selector), node => {
+                    const value = readText(node);
+                    const blank = node.closest('dd')?.querySelector('.answer_span');
+                    return blank && value ? readText(blank) + ' ' + value : value;
+                }).filter(Boolean).join('；');
+                set('user-answer', answers('.stuAnswerContent') || readText(element.querySelector('.mark_key .colorDeep')).replace(/^我的答案\s*[:：]\s*/, ''));
+                set('correct-answer', answers('.rightAnswerContent') || readText(element.querySelector('.mark_answer .mark_key .colorGreen')).replace(/^正确答案\s*[:：]\s*/, ''));
+                set('answer-analysis', readText(element.querySelector('.mark_answer .qtAnalysis')));
+                const score = readText(element.querySelector('.mark_answer .totalScore i'));
+                set('score', score);
+                const max = metadata.match(/([\d.]+)\s*分/)?.[1];
+                if (score !== '' && max && Number(max) > 0 && Number.isFinite(Number(score))) {
+                    set('is-correct', Number(score) === Number(max) ? '正确' : Number(score) === 0 ? '错误' : Number(score) > 0 && Number(score) < Number(max) ? '部分正确' : '');
                 }
             },
 
@@ -709,7 +737,7 @@ button.addEventListener('dblclick', async function (e) {
         };
         // 内容收集策略 - 消除剩余的条件分支
         const contentCollectors = {
-            'chaoxing': (element) => [element.textContent.trim()],
+            'chaoxing': (element) => element.querySelector('.mark_name') ? contentCollectors.chaoxing_quiz(element) : [element.textContent.trim()],
             'chaoxing_quiz': (element) => {
                 const parts = [];
                 
@@ -1116,7 +1144,7 @@ button.addEventListener('dblclick', async function (e) {
         signal?.throwIfAborted();
         return {
             blob: await createDocx(paragraphs, validImages),
-            title: titleElement?.textContent.trim() || 'extracted_text',
+            title: titleElement?.textContent.trim() || (currentSite === 'chaoxing' ? sourceDocument.title.trim() || '学习通考试答案' : 'extracted_text'),
             questionCount: contentElements.length
         };
     }

@@ -158,6 +158,65 @@ test('批量导出面板跟随按钮拖动并保持在视口内', () => {
   } finally { t.dom.window.close(); }
 });
 
+// 考试结果页结构来自已批阅页面，题目内容为测试占位文本。
+const examQuestion = (num, type, max, stem, body) =>
+  `<div class="questionLi"><div class="aiAreaContent"><h3 class="mark_name">${num}. <span class="colorShallow">(${type}, ${max} 分)</span> <span class="qtContent">${stem}</span></h3>${body}</div></div>`;
+const examAnswers = (mine, right, score) =>
+  `<div class="mark_answer"><div class="mark_key"><span class="colorDeep">我的答案:<span class="stuAnswerContent">${mine}</span></span><span class="colorGreen">正确答案:<span class="rightAnswerContent">${right}</span></span></div><div class="qtAnalysis">测试解析</div><div class="totalScore"><i>${score}</i>分</div></div>`;
+const examReview = () => '<div class="mark_table">' +
+  examQuestion(1, '单选题', '1.0', '测试题干<br>第二行', '<ul class="mark_letter"><li>A. 甲</li><li>B. 乙</li></ul>' + examAnswers('A', 'B', '0.0')) +
+  examQuestion(2, '多选题', '2.0', '多选测试', '<ul class="mark_letter"><li>A. 甲</li><li>B. 乙</li><li>C. 丙</li></ul>' + examAnswers('AB', 'ABC', '1.0')) +
+  examQuestion(3, '填空题', '1.0', '填空____', '<div class="mark_answer"><dl class="mark_fill colorDeep"><dt>我的答案：<div class="totalScore"><i>1.0</i>分</div></dt><dd><span class="answer_span">(1)</span><div class="stuAnswerContent"><p>甲</p></div></dd><dd><span class="answer_span">(2)</span><div class="stuAnswerContent">乙</div></dd></dl><dl class="mark_fill colorGreen"><dt>正确答案：</dt><dd class="rightAnswerContent">(1) 甲</dd><dd class="rightAnswerContent">(2) 乙</dd></dl><span class="qtAnalysis">填空解析</span></div><div class="mark_answer" style="display:none">教师批语：</div>') + '</div>';
+
+test('批量导出入口仅在课程章节页显示', () => {
+  const pages = [
+    ['/mycourse/studentstudy?courseId=123', '', true, false],
+    ['/mooc-ans/mycourse/studentstudy?courseId=123', '', true, false],
+    ['/exam-ans/exam/test/reVersionPaperMarkContentNew?courseId=123&qbankbackurl=%2Fmycourse%2Fstudentstudy', examReview(), false, true],
+    ['/mooc-ans/work/selectWorkQuestionYiPiYue', quiz(), false, true],
+    ['/work/list', '', false, false],
+    ['/work/view', '<div class="mark_title">作业</div>' + examReview(), false, true],
+  ];
+  for (const [pathname, html, batch, single] of pages) {
+    const t = setup({ html, url: 'https://mooc1.chaoxing.com' + pathname });
+    try {
+      assert.equal(!!t.w.document.querySelector('#cx-word-batch-open'), batch, pathname);
+      assert.equal(!!t.w.document.querySelector('#cx-word-single-export'), single, pathname);
+    } finally { t.dom.window.close(); }
+  }
+});
+
+test('考试结果页复用章节测验格式，保留错题、多选、填空及解析', async () => {
+  const t = setup({ html: examReview(), url: 'https://mooc1.chaoxing.com/exam/test/reVersionTestStartNew' });
+  try {
+    const before = t.w.document.querySelector('.mark_table').outerHTML;
+    const button = t.w.document.querySelector('#cx-word-single-export');
+    assert.ok(button);
+    button.dispatchEvent(new t.w.Event('dblclick'));
+    await until(() => t.saved.length);
+    assert.equal(t.saved[0].name, '学习通考试答案.docx');
+    const doc = await JSZip.loadAsync(await t.saved[0].blob.arrayBuffer());
+    const xml = await doc.file('word/document.xml').async('string');
+    for (const value of ['1 【单选题】', '2 【多选题】', '3 【填空题】', '选项：', 'A. 甲', 'B. 乙', '我的答案：A', '正确答案：B', '答案状态：错误', '得分：0.0分', '答案状态：部分正确', '我的答案：AB', '正确答案：ABC', '我的答案：(1) 甲；(2) 乙', '正确答案：(1) 甲；(2) 乙', '答案解析：填空解析']) assert.ok(xml.includes(value), value);
+    assert.match(xml, /测试题干<\/w:t><w:br\/><w:t[^>]*>第二行/);
+    assert.doesNotMatch(xml, /教师批语/);
+    assert.equal(t.w.document.querySelector('.mark_table').outerHTML, before);
+  } finally { t.dom.window.close(); }
+});
+
+test('考试结果页也可由批量导出器读取并打包', async () => {
+  const t = setup({ html: '', reviews: { '/exam/test/view': examReview() } });
+  try {
+    const panel = open(t);
+    panel.querySelector('[data-urls]').value = '/exam/test/view';
+    panel.querySelector('[data-start]').click();
+    await until(() => t.saved.length);
+    const zip = await JSZip.loadAsync(await t.saved[0].blob.arrayBuffer());
+    assert.ok(zip.file('001_学习通考试答案.docx'));
+    assert.match(await zip.file('导出清单.txt').async('string'), /3 题/);
+  } finally { t.dom.window.close(); }
+});
+
 test('单份导出复用相同导出器，保持题目 DOM 和选项不变', async () => {
   const t = setup({ html: quiz('A/B : 测试'), url: 'https://mooc1.chaoxing.com/mooc-ans/work/selectWorkQuestionYiPiYue' });
   try {
