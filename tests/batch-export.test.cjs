@@ -92,6 +92,40 @@ test('批量识别已完成测试、保序打包，同名文件不覆盖，原�
   } finally { t.dom.window.close(); }
 });
 
+test('批量导出面板跟随按钮拖动并保持在视口内', () => {
+  const t = setup({ html: `<iframe id="iframe" src="/mooc-ans/knowledge/cards"></iframe><ul>${chapter(1, '专题一')}</ul>` });
+  try {
+    const { w } = t;
+    Object.defineProperty(w, 'innerWidth', { configurable: true, value: 1024 });
+    Object.defineProperty(w, 'innerHeight', { configurable: true, value: 768 });
+    const launcher = w.document.querySelector('#cx-word-batch-open');
+    const launcherRect = () => {
+      const left = Number.parseFloat(launcher.style.left);
+      const top = Number.parseFloat(launcher.style.top);
+      const x = Number.isFinite(left) ? left : 888;
+      const y = Number.isFinite(top) ? top : 48;
+      return { left: x, top: y, right: x + 120, bottom: y + 34, width: 120, height: 34 };
+    };
+    const originalRect = w.HTMLElement.prototype.getBoundingClientRect;
+    w.HTMLElement.prototype.getBoundingClientRect = function () {
+      if (this.id === 'cx-word-batch-open') return launcherRect();
+      if (this.id === 'cx-word-batch-panel') return { left: 0, top: 0, right: 360, bottom: 200, width: 360, height: 200 };
+      return originalRect.call(this);
+    };
+    launcher.click();
+    const panel = w.document.querySelector('#cx-word-batch-panel');
+    assert.equal(panel.style.left, '648px');
+    assert.equal(panel.style.top, '90px');
+
+    launcher.dispatchEvent(new w.MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 950, clientY: 60 }));
+    w.document.dispatchEvent(new w.MouseEvent('pointermove', { bubbles: true, button: 0, clientX: 500, clientY: 300 }));
+    assert.equal(launcher.style.left, '438px');
+    assert.equal(launcher.style.top, '288px');
+    assert.equal(panel.style.left, '198px');
+    assert.equal(panel.style.top, '330px');
+  } finally { t.dom.window.close(); }
+});
+
 test('单份导出复用相同导出器，保持题目 DOM 和选项不变', async () => {
   const t = setup({ html: quiz('A/B : 测试'), url: 'https://mooc1.chaoxing.com/mooc-ans/work/selectWorkQuestionYiPiYue' });
   try {

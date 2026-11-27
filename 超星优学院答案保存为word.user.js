@@ -63,13 +63,26 @@
     if (isBatchWorker()) return;
     if (currentSite.startsWith('chaoxing') && window === window.top) mountBatchExport();
     if (!titleElement) return;
+    // 所有支持站点统一加载紧凑悬浮按钮样式。
+    if (!document.getElementById('cx-word-ui-single-theme')) {
+        const style = document.createElement('style');
+        style.id = 'cx-word-ui-single-theme';
+        style.textContent = `
+            #cx-word-single-export { display:flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:0 12px;border:1px solid rgba(255,255,255,.18);border-radius:999px;background:#202938;color:#f8fafc;box-shadow:0 5px 18px rgba(15,23,42,.20);font:600 12px/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer;transition:transform .16s ease,background .16s ease;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px); }
+            #cx-word-single-export:hover { background:#334155;transform:translateY(-1px); }
+            #cx-word-single-export:disabled { opacity:.6;cursor:wait; }
+            #cx-word-single-export span:first-child { color:#7dd3fc;font-size:16px; }
+        `;
+        document.head.appendChild(style);
+    }
     // 创建一个浮动的可拖动按钮
     const button = document.createElement('button');
-    button.innerText = `双击保存答案为word（${currentSite}）`; // 在按钮文字中显示当前站点
-    button.style.position = 'fixed';
-    button.style.top = '10px';
-    button.style.right = '10px';
-    button.style.zIndex = 10000;
+    button.id = 'cx-word-single-export';
+    button.type = 'button';
+    button.innerText = '双击导出 Word';
+    button.title = `双击导出当前页面答案（${currentSite}）；按住拖动可移动`;
+    button.setAttribute('aria-label', `双击导出当前页面答案（${currentSite}）`);
+    button.style.cssText = 'position:fixed;top:16px;right:16px;z-index:10000';
     document.body.appendChild(button);
 
     let isDragging = false;
@@ -217,13 +230,75 @@ button.addEventListener('dblclick', async function (e) {
     }
 
     function mountBatchExport() {
+        if (!document.getElementById('cx-word-ui-theme')) {
+            const style = document.createElement('style');
+            style.id = 'cx-word-ui-theme';
+            style.textContent = `
+                #cx-word-single-export, #cx-word-batch-open {
+                    display:flex; align-items:center; justify-content:center; gap:7px;
+                    min-height:34px; padding:0 12px; border:1px solid rgba(255,255,255,.18);
+                    border-radius:999px; background:#202938; color:#f8fafc;
+                    box-shadow:0 5px 18px rgba(15,23,42,.20); font:600 12px/1.2
+                    system-ui,-apple-system,"Segoe UI",sans-serif; letter-spacing:.1px;
+                    cursor:pointer; transition:transform .16s ease,background .16s ease,box-shadow .16s ease;
+                    backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+                }
+                #cx-word-single-export:hover, #cx-word-batch-open:hover {
+                    background:#334155; transform:translateY(-1px); box-shadow:0 7px 22px rgba(15,23,42,.25);
+                }
+                #cx-word-single-export:disabled, #cx-word-batch-open:disabled { opacity:.6; cursor:wait; }
+                #cx-word-single-export span:first-child { color:#7dd3fc; font-size:16px; }
+                #cx-word-batch-open { position:fixed!important; right:16px; top:58px; z-index:10001; cursor:grab; touch-action:none; user-select:none; }
+                #cx-word-batch-panel {
+                    width:min(360px,calc(100vw - 28px))!important; max-height:min(68vh,560px)!important;
+                    padding:14px!important; border:1px solid #e2e8f0!important; border-radius:16px!important;
+                    background:#fff!important; color:#1e293b!important; box-shadow:0 16px 48px rgba(15,23,42,.22)!important;
+                    font:13px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif!important;
+                }
+                #cx-word-batch-panel strong { display:block; font-size:15px; letter-spacing:.1px; }
+                #cx-word-batch-panel p { margin:9px 0; color:#64748b; }
+                #cx-word-batch-panel [data-list] { max-height:190px; overflow:auto; padding:7px 9px; margin:9px 0; border:1px solid #e2e8f0; border-radius:10px; background:#f8fafc; }
+                #cx-word-batch-panel [data-list] label { display:flex!important; align-items:flex-start; gap:7px; padding:5px 0; color:#334155; }
+                #cx-word-batch-panel input[type=checkbox] { accent-color:#2563eb; margin-top:3px; }
+                #cx-word-batch-panel textarea { margin-top:6px; min-height:62px; padding:8px 10px; border:1px solid #cbd5e1; border-radius:9px; outline:none; font:12px/1.5 inherit; }
+                #cx-word-batch-panel textarea:focus { border-color:#60a5fa; box-shadow:0 0 0 3px #dbeafe; }
+                #cx-word-batch-panel button { padding:7px 10px; border:1px solid #e2e8f0; border-radius:8px; background:#f8fafc; color:#334155; font:600 12px system-ui,sans-serif; cursor:pointer; }
+                #cx-word-batch-panel button[data-start] { border-color:#2563eb; background:#2563eb; color:#fff; }
+                #cx-word-batch-panel button[data-close] { background:transparent; }
+                #cx-word-batch-panel button:disabled { opacity:.5; cursor:not-allowed; }
+                #cx-word-batch-panel [data-status] { padding:8px 10px; border-radius:9px; background:#eff6ff; color:#1d4ed8; }
+                #cx-word-batch-panel [data-results] { max-height:100px; overflow:auto; }
+                @media(prefers-reduced-motion:reduce) { #cx-word-single-export,#cx-word-batch-open { transition:none; } }
+            `;
+            document.head.appendChild(style);
+        }
         const launcher = document.createElement('button');
         launcher.textContent = '批量导出 Word';
         launcher.id = 'cx-word-batch-open';
         launcher.style.cssText = 'position:fixed;right:16px;top:48px;z-index:10001;padding:8px 14px;cursor:grab;touch-action:none;user-select:none';
         launcher.title = '点击打开批量导出，按住拖动调整位置';
         document.body.appendChild(launcher);
-        makeDraggable(launcher);
+        const syncBatchPanelPosition = () => {
+            const panel = document.getElementById('cx-word-batch-panel');
+            if (!panel) return;
+            const anchor = launcher.getBoundingClientRect();
+            const panelRect = panel.getBoundingClientRect();
+            const margin = 12;
+            const gap = 8;
+            const left = Math.max(margin, Math.min(
+                anchor.right - panelRect.width,
+                window.innerWidth - panelRect.width - margin
+            ));
+            let top = anchor.bottom + gap;
+            if (top + panelRect.height > window.innerHeight - margin) {
+                top = anchor.top - panelRect.height - gap;
+            }
+            top = Math.max(margin, Math.min(top, window.innerHeight - panelRect.height - margin));
+            panel.style.left = left + 'px';
+            panel.style.top = top + 'px';
+            panel.style.right = 'auto';
+        };
+        makeDraggable(launcher, syncBatchPanelPosition);
         launcher.addEventListener('click', () => {
             if (document.getElementById('cx-word-batch-panel')) return;
             const panel = document.createElement('section');
@@ -249,6 +324,7 @@ button.addEventListener('dblclick', async function (e) {
             });
             if (!items.length) list.textContent = '未发现已完成测试，可在下方粘贴答案详情链接。';
             document.body.appendChild(panel);
+            syncBatchPanelPosition();
             const start = panel.querySelector('[data-start]');
             const cancel = panel.querySelector('[data-cancel]');
             const status = panel.querySelector('[data-status]');
@@ -291,7 +367,7 @@ button.addEventListener('dblclick', async function (e) {
         });
     }
 
-    function makeDraggable(element) {
+    function makeDraggable(element, onMove) {
         let drag;
         let suppressClick = false;
         const moveWithinViewport = (left, top, width, height) => {
@@ -316,6 +392,7 @@ button.addEventListener('dblclick', async function (e) {
             element.style.cursor = 'grabbing';
             event.preventDefault();
             moveWithinViewport(drag.rect.left + dx, drag.rect.top + dy, drag.rect.width, drag.rect.height);
+            onMove?.();
         });
         const finish = event => {
             if (!drag || event.pointerId !== drag.id) return;
@@ -333,9 +410,11 @@ button.addEventListener('dblclick', async function (e) {
             event.stopImmediatePropagation();
         });
         window.addEventListener('resize', () => {
-            if (!element.style.left) return;
-            const rect = element.getBoundingClientRect();
-            moveWithinViewport(rect.left, rect.top, rect.width, rect.height);
+            if (element.style.left) {
+                const rect = element.getBoundingClientRect();
+                moveWithinViewport(rect.left, rect.top, rect.width, rect.height);
+            }
+            onMove?.();
         });
     }
 
